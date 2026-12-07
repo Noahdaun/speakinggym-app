@@ -1352,6 +1352,7 @@ async function initApp(u){
     checkCallBookingBanner();
     checkTossReturn();
     if(TOSS_ENABLED){const tb=document.getElementById('tuition-pay-btn');if(tb)tb.style.display='inline-flex';}
+    showDailyPopup().catch(e=>console.warn('오늘 팝업 실패',e));
   }
   refreshMsgBadge();
   updatePushBanner();
@@ -4422,21 +4423,122 @@ async function earnXP(amount,reason){
 
 // 연속 학습일(스트릭) — 리뷰 완료 또는 단어 학습(그날 첫 카드)을 한 날을 "학습한 날"로 침, 하루라도 끊기면 리셋.
 // 오늘은 아직 안 했어도 스트릭을 끊지 않고(하루가 아직 안 끝났으니), 어제부터 거슬러 올라가며 셈
-async function getStreakDays(){
-  const since=new Date();since.setDate(since.getDate()-400);
-  const sinceStr=since.toISOString().slice(0,10);
-  const[{data:rv},{data:xl}]=await Promise.all([
-    sb.from('review_logs').select('last_activity_at').eq('student_id',U.id).gte('last_activity_at',sinceStr),
-    sb.from('xp_logs').select('reason').eq('student_id',U.id).like('reason','vocab_start_%').gte('created_at',sinceStr)
+// 실제로 공부한 날짜 모음(한국 날짜). 리뷰 기록은 다시 복습하면 날짜가 덮어써지므로, 활동 때마다 쌓이는 기록들을 함께 모음
+async function getStudyDates(){
+  const[{data:xl},{data:rs},{data:rv}]=await Promise.all([
+    sb.from('xp_logs').select('created_at').eq('student_id',U.id).order('created_at',{ascending:false}).limit(1000),
+    sb.from('review_sessions').select('session_date').eq('student_id',U.id).order('session_date',{ascending:false}).limit(1000),
+    sb.from('review_logs').select('last_activity_at').eq('student_id',U.id)
   ]);
-  const activeDates=new Set();
-  (rv||[]).forEach(r=>{const d=r.last_activity_at?.slice(0,10);if(d)activeDates.add(d);});
-  (xl||[]).forEach(x=>{const d=(x.reason||'').replace('vocab_start_','');if(d)activeDates.add(d);});
-  let streak=0;
+  const days=new Set();
+  const add=v=>{if(v)days.add(fmtYMD(new Date(v)));};
+  (xl||[]).forEach(x=>add(x.created_at));
+  (rv||[]).forEach(r=>add(r.last_activity_at));
+  (rs||[]).forEach(r=>{if(r.session_date)days.add(r.session_date);});
+  return days;
+}
+function streakFromDates(days){
   const cur=new Date();
-  if(!activeDates.has(cur.toISOString().slice(0,10)))cur.setDate(cur.getDate()-1);
-  while(activeDates.has(cur.toISOString().slice(0,10))){streak++;cur.setDate(cur.getDate()-1);}
-  return streak;
+  if(!days.has(fmtYMD(cur)))cur.setDate(cur.getDate()-1);
+  let n=0;while(days.has(fmtYMD(cur))){n++;cur.setDate(cur.getDate()-1);}
+  return n;
+}
+async function getStreakDays(){return streakFromDates(await getStudyDates());}
+
+// ── 접속하면 뜨는 "오늘" 팝업 (학생용) ──
+// 마지막 접속일은 계정 정보에 저장해서 폰·컴퓨터 어디서 접속해도 이어짐
+async function touchVisit(){
+  const today=fmtYMD(new Date());
+  const{data}=await sb.auth.getUser();
+  const md=data?.user?.user_metadata||{};
+  if(md.last_visit===today)return md.prev_visit||null;
+  const prev=md.last_visit||null;
+  await sb.auth.updateUser({data:{last_visit:today,prev_visit:prev}});
+  return prev;
+}
+function closeDailyPopup(offToday){
+  if(offToday){try{localStorage.setItem('daily_off_'+U.id,fmtYMD(new Date()));}catch(e){}}
+  document.getElementById('daily-pop')?.remove();
+}
+function dailyGo(where){
+  closeDailyPopup(false);
+  if(where==='msg')openMsgThread(U.id,'');
+  else if(where==='online')openMyOnlineCourse();
+  else gp(where);
+}
+async function showDailyPopup(){
+  if(!U||P?.role==='admin')return;
+  const today=fmtYMD(new Date());
+  const visitPrev=await touchVisit().catch(()=>null);
+  try{if(localStorage.getItem('daily_off_'+U.id)===today)return;}catch(e){}
+  const[days,{data:missions},{count:unread},weekSecs]=await Promise.all([
+    getStudyDates(),
+    sb.from('special_missions').select('content').eq('student_id',U.id).eq('completed',false).order('mission_date',{ascending:false}),
+    sb.from('messages').select('id',{count:'exact',head:true}).eq('read',false).neq('sender_id',U.id).eq('target_student_id',U.id),
+    secsByStudent(weekStartYMD())
+  ]);
+  const dayGap=d=>Math.round((parseYMD(today)-parseYMD(d))/86400000);
+  // 접속 기록이 아직 없으면 마지막으로 공부한 날을 기준으로
+  const prev=visitPrev||[...days].filter(d=>d<today).sort().pop()||null;
+  const gap=prev?dayGap(prev):null;
+  const streak=streakFromDates(days);
+  const joined=P?.created_at?Math.max(1,dayGap(fmtYMD(new Date(P.created_at)))+1):null;
+  const name=escMsg((P?.name||'').split('/')[0].trim()||'학생');
+
+  let hello=`${name}님, 반가워요!`;
+  if(gap!==null){
+    if(gap>=7)hello=`${name}님, ${gap}일 만이에요! 보고 싶었어요`;
+    else if(gap>=2)hello=`${name}님, ${gap}일 만에 오셨네요`;
+    else hello=`${name}님, 어제에 이어 또 오셨네요`;
+  }
+
+  const tasks=[];
+  if(missions?.length)tasks.push({go:'home',icon:'🎯',title:'특별 미션',sub:missions[0].content+(missions.length>1?` 외 ${missions.length-1}개`:'')});
+  if(P?.student_mode==='online')tasks.push({go:'online',icon:'🌐',title:'온라인 수업',sub:'이번 주 강의 이어서 보기'});
+  else if(todayRevItems.length)tasks.push({go:'review',icon:'🎧',title:`리뷰 ${todayRevItems.length}개`,sub:todayRevItems[0].lesson.title+(todayRevItems.length>1?` 외 ${todayRevItems.length-1}개`:'')});
+  if(tv.length)tasks.push({go:'vocab',icon:'📖',title:`단어 ${tv.length}장`,sub:'오늘 복습할 단어'});
+
+  const stat=(num,label)=>`<div style="background:var(--sf);border-radius:10px;padding:9px 6px;text-align:center;"><div style="font-size:18px;font-weight:800;color:var(--text);">${num}</div><div style="font-size:10px;color:var(--mu);margin-top:1px;">${label}</div></div>`;
+  const stats=[
+    stat(streak?`🔥 ${streak}일`:'0일','연속 학습'),
+    stat(`${days.size}일`,'지금까지 공부한 날'),
+    stat(gap===null?'첫 방문':(gap<=1?'1일':`${gap}일`),'만에 접속'),
+    joined?stat(`${joined}일`,'함께한 지'):''
+  ].join('');
+
+  const mySec=weekSecs[U.id]||0;
+  const rank=mySec?Object.values(weekSecs).filter(s=>s>mySec).length+1:null;
+  const goalMin=P?.weekly_goal_min||0;
+  const weekHtml=`<div style="border-top:1px solid var(--brd);padding:10px 0 12px;">
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mu);margin-bottom:5px;"><span>이번 주 공부 ${mySec?fmtDur(mySec):'0분'}${goalMin?` / 목표 ${fmtDur(goalMin*60)}`:''}</span><span>${rank?`랭킹 ${rank}위`:''}</span></div>
+    ${goalMin?`<div style="height:6px;border-radius:99px;background:var(--sf);"><div style="height:6px;border-radius:99px;background:var(--g);width:${Math.min(100,Math.round(mySec/(goalMin*60)*100))}%;"></div></div>`:''}
+  </div>`;
+
+  const taskHtml=tasks.map(t=>`<div onclick="dailyGo('${t.go}')" style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--brd);cursor:pointer;">
+      <div style="font-size:19px;flex-shrink:0;">${t.icon}</div>
+      <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:700;color:var(--text);">${t.title}</div><div style="font-size:11px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escMsg(t.sub)}</div></div>
+      <div style="color:var(--mu);">›</div>
+    </div>`).join('');
+
+  document.getElementById('daily-pop')?.remove();
+  const pop=document.createElement('div');
+  pop.id='daily-pop';
+  pop.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9100;display:flex;align-items:center;justify-content:center;padding:18px;';
+  pop.innerHTML=`<div style="background:var(--bg);border-radius:18px;width:100%;max-width:340px;max-height:88vh;overflow-y:auto;padding:18px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span style="font-size:12px;color:var(--mu);">${new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'})}</span>
+      <span onclick="closeDailyPopup(false)" style="cursor:pointer;color:var(--mu);font-size:16px;padding:2px 6px;">✕</span>
+    </div>
+    <div style="font-size:17px;font-weight:800;margin:6px 0 12px;line-height:1.4;">${hello}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:12px;">${stats}</div>
+    ${unread?`<div onclick="dailyGo('msg')" style="background:var(--aml);color:var(--amd);border-radius:10px;padding:9px 11px;font-size:12px;font-weight:700;margin-bottom:12px;cursor:pointer;">💬 원장님 새 메시지 ${unread}개</div>`:''}
+    <div style="font-size:12px;font-weight:700;margin-bottom:6px;">${tasks.length?`오늘 할 일 ${tasks.length}가지`:'오늘 할 일 끝! 🎉'}</div>
+    ${taskHtml}
+    ${weekHtml}
+    <button class="btn btn-p" style="margin-bottom:0;" onclick="${tasks.length?`dailyGo('${tasks[0].go}')`:'closeDailyPopup(false)'}">${tasks.length?`${tasks[0].title}부터 시작`:'좋아요'}</button>
+    <div onclick="closeDailyPopup(true)" style="text-align:center;font-size:11px;color:var(--mu);margin-top:10px;cursor:pointer;">오늘은 그만 보기</div>
+  </div>`;
+  document.body.appendChild(pop);
 }
 // ── 리뷰 시간 집계 헬퍼 (review_sessions 기준) ──
 // 기간별 학생 합계: { 학생id: 초 }  (start가 null이면 전체 기간)
