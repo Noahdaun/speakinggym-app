@@ -4500,7 +4500,7 @@ async function showDailyPopup(){
 
   const stat=(num,label)=>`<div style="background:var(--sf);border-radius:10px;padding:9px 6px;text-align:center;"><div style="font-size:18px;font-weight:800;color:var(--text);">${num}</div><div style="font-size:10px;color:var(--mu);margin-top:1px;">${label}</div></div>`;
   const stats=[
-    stat(streak?`🔥 ${streak}일`:'0일','연속 학습'),
+    stat(streak?`🔥 ${streak}일`:(days.size?'오늘 다시 1일!':'오늘 1일!'),'연속 학습'), // 끊긴 학생 기죽지 않게 0일 대신 표시
     stat(`${days.size}일`,'지금까지 공부한 날'),
     stat(gap===null?'첫 방문':(gap<=1?'1일':`${gap}일`),'만에 접속'),
     joined?stat(`${joined}일`,'함께한 지'):''
