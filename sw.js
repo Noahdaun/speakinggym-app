@@ -1,4 +1,4 @@
-const VERSION = "sg-v86";
+const VERSION = "sg-v87";
 const CACHE = `speakinggym-${VERSION}`;
 const ASSETS = [
   '/speakinggym-app/',
