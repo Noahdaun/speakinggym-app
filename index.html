@@ -8071,11 +8071,12 @@ function ppBtn(label,onclick,bg,color){return`<button onclick="${onclick}" style
 function ppSentence(chain,upto){
   let s='';
   for(let j=0;j<upto;j++){
-    const part=chain[j].en.split(' / ')[0].trim().replace(/[.]+$/,'');
+    const part=chain[j].en.split(' / ')[0].trim().replace(/[.?!]+$/,'');
     if(!s){s=part;continue;}
     s+=(part.startsWith(',')?'':(/^(so|which|but|only)\b/i.test(part)?', ':' '))+part;
   }
-  return s?s+'.':'';
+  // 첫 문장이 질문이면 이어 붙인 문장도 물음표로 끝냄
+  return s?s+(/\?\s*$/.test(chain[0].en.split(' / ')[0])?'?':'.'):'';
 }
 function ppRender(){
   const el=document.getElementById('pp');if(!el||!_pp)return;
