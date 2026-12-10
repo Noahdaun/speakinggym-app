@@ -387,6 +387,9 @@ function doUpdate(){
 
     <!-- REVIEW -->
     <div id="pr" class="pg">
+      <div id="pr-tabs"></div>
+      <div id="pr-pattern" style="display:none;"></div>
+      <div id="pr-content">
       <div style="background:var(--pul);border-radius:12px;padding:12px 14px;margin-bottom:12px;border:1.5px solid #BDB8EF;">
         <div style="font-size:12px;font-weight:700;color:var(--pud);margin-bottom:4px;">복습 스케줄이란?</div>
         <div style="font-size:11px;color:var(--pu);line-height:1.7;">수업 후 1·2·3·5번째 수업 때 복습하면 가장 잘 기억돼요. 선생님이 출석을 체크하면 자동으로 계산됩니다.</div>
@@ -396,6 +399,7 @@ function doUpdate(){
       <div class="dv"></div>
       <div class="sec">지난 리뷰 기록</div>
       <div id="rhs"><div class="loading">로딩중...</div></div>
+      </div>
     </div>
 
     <!-- QUIZ -->
@@ -852,6 +856,14 @@ function doUpdate(){
         <div style="font-size:11px;color:var(--mu);margin-bottom:7px;">영어,한국어 형식으로 줄마다 입력하세요. 대상을 따로 고르지 않아도, 이 토픽의 수업 날짜에 출석한 학생에게 자동으로 추가돼요.</div>
         <textarea id="ls-vocab" placeholder="ask out,데이트 신청하다&#10;come with me,나랑 같이 가다&#10;it's on me,내가 살게" style="height:120px;"></textarea>
         <div id="ls-vocab-preview" style="font-size:11px;color:var(--gm);margin-top:4px;margin-bottom:4px;"></div>
+
+        <!-- 패턴 연습 -->
+        <div class="dv"></div>
+        <div style="font-size:12px;font-weight:600;margin-bottom:4px;">🧩 패턴 연습</div>
+        <div style="font-size:11px;color:var(--mu);margin-bottom:7px;">받은 글 묶음([패턴]/[카드]/[늘리기])을 통째로 붙여넣으세요. 출석한 학생의 "패턴 연습" 탭에 뜨고 계속 남아요.</div>
+        <textarea id="ls-patterns" oninput="ppCheckInput()" placeholder="[패턴] used up | 다 써버리다&#10;[카드]&#10;배터리를 다 써버렸어. | I used up the battery." style="height:120px;"></textarea>
+        <div id="ls-patterns-check" style="font-size:11px;margin:4px 0;line-height:1.7;"></div>
+        <div id="ls-pattern-reports"></div>
 
         <div id="ls-form-btns">
           <button class="btn btn-p" onclick="saveLesson()">토픽 등록</button>
@@ -6079,7 +6091,7 @@ function gp(n){
   const idx=navOrd.indexOf(n);
   const btns=document.querySelectorAll('.bni');if(idx>=0&&btns[idx])btns[idx].classList.add('on');
   if(n==='vocab'){if(!loaded.vocab){loaded.vocab=true;startVocab();}else{renderVHead();renderFC();}}
-  if(n==='review'){lRev();}
+  if(n==='review'){lRev();document.getElementById('pr-tabs').innerHTML=ppTabsHtml('prTab');prTab('content');}
   if(n==='home'){lRev().then(buildHomeTodo);loadMyNotices();loadMyStats();updatePushBanner();loadHomeMission();}
   if(n==='record'){if(!loaded.record){loaded.record=true;lRec();}lRank('rec-rank-my','rec-rank-list');}
   if(n==='rank'){setRankPeriod(curRankPeriod);}
@@ -6097,6 +6109,7 @@ function gp(n){
 // 열려있는 팝업(설정창, 메시지창, 결제창 등)을 먼저 닫고, 없으면 홈 화면으로 이동.
 // 홈 화면에서 뒤로가기를 누르면 그때만 실제로 앱이 꺼짐(정상 동작).
 function _closeTopOverlay(){
+  if(document.getElementById('pp')){ppBack();return true;}
   const rs=document.getElementById('rs');
   if(rs&&rs.classList.contains('on')){cses();return true;}
   const sdp=document.getElementById('sdp');
@@ -7110,6 +7123,8 @@ async function openOnlineCourseReview(courseId,title,unlockedMonths){
       </div>`;
     }).join('');
   }
+  // 온라인 수강생 리뷰 화면에도 "내용 리뷰 / 패턴 연습" 탭
+  el.innerHTML=ppTabsHtml('ocTab')+`<div id="oc-content">${el.innerHTML}</div><div id="oc-pattern" style="display:none;"></div>`;
   document.getElementById('rs').classList.add('on');
 }
 
@@ -7825,7 +7840,17 @@ async function delCls(cls){
 }
 
 // ── 레슨 관리 ──
+// 저장 버튼을 여러 번 눌러도 토픽이 한 번만 만들어지도록 잠금
+let _lsSaving=false;
 async function saveLesson(){
+  if(_lsSaving)return;
+  _lsSaving=true;
+  const btns=[...document.querySelectorAll('#ls-form-btns button')];btns.forEach(b=>b.disabled=true);
+  tst('저장 중...');
+  try{await _saveLesson();}
+  finally{_lsSaving=false;btns.forEach(b=>b.disabled=false);}
+}
+async function _saveLesson(){
   const title=document.getElementById('lt')?.value?.trim();
   const rawUrl=document.getElementById('lu')?.value?.trim();
   if(!title||!rawUrl){tst(lsVideoType==='cloudflare'?'제목과 Cloudflare 영상 UID를 입력해주세요':'제목과 영상 URL을 입력해주세요');return;}
@@ -7854,6 +7879,12 @@ async function saveLesson(){
     if(words.length)vocab=JSON.stringify(words);
   }
 
+  // 패턴 연습 글 묶음 — 형식이 깨졌으면 저장하지 않고 어느 줄인지 보여줌
+  const patternsRaw=document.getElementById('ls-patterns')?.value?.trim()||'';
+  if(patternsRaw){
+    const chk=ppParse(patternsRaw);
+    if(chk.errors.length||!chk.patterns.length){ppCheckInput();tst(chk.errors[0]||'패턴 형식을 확인해주세요');return;}
+  }
   // 수업 날짜 수집 (lsDates 배열 사용)
   const schedules=lsDates.map(d=>({lesson_date:d}));
   // 온라인 강의 리뷰용 주차 배정 (선택)
@@ -7863,16 +7894,19 @@ async function saveLesson(){
   const isEdit=document.getElementById('ls-form-title')?.textContent?.includes('수정');
   const editId=document.getElementById('ls-form-title')?.dataset?.editId;
 
+  // patterns 칸은 내용이 있을 때, 또는 기존 패턴을 지울 때만 보냄
+  const patternExtra=patternsRaw?{patterns:patternsRaw}:(isEdit&&les.find(x=>x.id===editId)?.patterns?{patterns:null}:{});
   let lessonId;
   if(isEdit&&editId){
-    await sb.from('lessons').update({title,url,subtitles,key_expressions,guide,blanks,vocab,online_course_id,online_week}).eq('id',editId);
+    const{error:upErr}=await sb.from('lessons').update({title,url,subtitles,key_expressions,guide,blanks,vocab,online_course_id,online_week,...patternExtra}).eq('id',editId);
+    if(upErr){tst('수정 실패: '+upErr.message);return;}
     lessonId=editId;
     tst('수정됐어요!');
     document.getElementById('ls-form-title').textContent='새 토픽 등록';
     delete document.getElementById('ls-form-title').dataset.editId;
     document.getElementById('ls-form-btns').innerHTML='<button class="btn btn-p" onclick="saveLesson()">토픽 등록</button>';
   } else {
-    const{data:newLesson,error}=await sb.from('lessons').insert({title,url,subtitles,key_expressions,guide,blanks,vocab,online_course_id,online_week}).select().single();
+    const{data:newLesson,error}=await sb.from('lessons').insert({title,url,subtitles,key_expressions,guide,blanks,vocab,online_course_id,online_week,...patternExtra}).select().single();
     if(error){tst('등록 실패: '+error.message);return;}
     lessonId=newLesson.id;
     tst('토픽이 등록됐어요!');
@@ -7888,7 +7922,7 @@ async function saveLesson(){
     if(schedErr)tst('수업 날짜 저장 실패: '+schedErr.message);
   }
 
-  ['lt','lu','ls-expressions','ls-guide','ls-vocab','ls-blanks-paste','ls-online-week'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['lt','lu','ls-expressions','ls-guide','ls-vocab','ls-blanks-paste','ls-online-week','ls-patterns'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   const ocSel=document.getElementById('ls-online-course');if(ocSel)ocSel.value='';
   lsToggleOnline(false);
   lsSubs=[];lsBlanks={};lsRenderSubTable();
@@ -7897,6 +7931,299 @@ async function saveLesson(){
   lsDates=[];renderLsDateTags();
   await rLsList();renderLsRows();
 }
+
+// ══════════ 패턴 연습 ══════════
+// 레슨에 붙여넣은 글([패턴]/[카드]/[늘리기])을 원문 그대로 lessons.patterns에 저장하고, 화면에서 읽을 때 나눠서 보여줌
+function ppParse(raw){
+  const patterns=[],errors=[];
+  let cur=null,mode=null,chain=null;
+  String(raw||'').replace(/\r/g,'').split('\n').forEach((line,i)=>{
+    const t=line.trim(),no=i+1;
+    if(!t||t.startsWith('```'))return;
+    if(t.startsWith('[패턴]')){
+      const p=t.slice(4).split('|').map(x=>x.trim());
+      if(!p[0]){errors.push(`${no}번째 줄: [패턴] 뒤에 이름이 없어요`);return;}
+      cur={name:p[0],mean:p[1]||'',cards:[],chains:[]};patterns.push(cur);mode=null;chain=null;return;
+    }
+    if(!cur){errors.push(`${no}번째 줄: 맨 처음에 [패턴] 줄이 필요해요`);return;}
+    if(t==='[카드]'){mode='card';return;}
+    if(t==='[늘리기]'){mode='chain';chain=[];cur.chains.push(chain);return;}
+    const p=t.split('|').map(x=>x.trim());
+    if(mode==='card'){
+      if(p.length<2||!p[0]||!p[1]){errors.push(`${no}번째 줄: "한글 | 영어" 모양이 아니에요`);return;}
+      cur.cards.push({ko:p[0],en:p[1]});
+    }else if(mode==='chain'){
+      if(p.length<2||!p[0]||!p[1]){errors.push(`${no}번째 줄: "한글 | 영어 | 해설" 모양이 아니에요`);return;}
+      chain.push({ko:p[0].replace(/^\+\s*/,''),en:p[1],tip:p.slice(2).join(' | ')});
+    }else errors.push(`${no}번째 줄: [카드] 또는 [늘리기] 아래에 있어야 해요`);
+  });
+  patterns.forEach(p=>{p.chains=p.chains.filter(c=>c.length);if(!p.cards.length&&!p.chains.length)errors.push(`"${p.name}" 패턴에 내용이 없어요`);});
+  return{patterns,errors};
+}
+function ppCheckInput(){
+  const el=document.getElementById('ls-patterns'),out=document.getElementById('ls-patterns-check');if(!el||!out)return;
+  if(!el.value.trim()){out.innerHTML='';return;}
+  const{patterns,errors}=ppParse(el.value);
+  out.innerHTML=patterns.map(p=>`<div style="color:var(--gm);">✅ ${escMsg(p.name)}: 카드 ${p.cards.length}개, 늘리기 ${p.chains.length}문장</div>`).join('')
+    +errors.slice(0,8).map(e=>`<div style="color:var(--rd);">⚠️ ${escMsg(e)}</div>`).join('');
+}
+// 관리자: 학생이 "내 답도 맞는 것 같아요"를 누른 답 모아보기
+async function ppLoadReports(lid){
+  const el=document.getElementById('ls-pattern-reports');if(!el)return;
+  el.innerHTML='';if(!lid)return;
+  const{data}=await sb.from('pattern_reports').select('*').eq('lesson_id',lid).order('created_at',{ascending:false}).limit(30);
+  if(!data?.length)return;
+  el.innerHTML=`<div style="font-size:12px;font-weight:700;margin:8px 0 4px;">🙋 학생이 "내 답도 맞다"고 한 것 (${data.length})</div>`+data.map(r=>`
+    <div style="background:var(--sf);border-radius:9px;padding:8px 10px;margin-bottom:5px;font-size:11px;line-height:1.6;">
+      <div style="color:var(--mu);">${escMsg(r.question)}</div><div>정답: ${escMsg(r.expected)}</div><div style="font-weight:700;">학생 답: ${escMsg(r.answer)}</div>
+      <div onclick="ppDeleteReport('${r.id}','${lid}')" style="color:var(--gd);font-weight:700;cursor:pointer;">확인했어요 (지우기)</div>
+    </div>`).join('');
+}
+async function ppDeleteReport(id,lid){await sb.from('pattern_reports').delete().eq('id',id);ppLoadReports(lid);}
+
+// ── 학생 화면 ──
+let _ppLessons=[],_ppDone=new Set(),_ppOpen=null,_ppBox=null,_pp=null;
+function ppKey(pName,type,text){return `${pName}|${type}|${text}`.slice(0,400);}
+function ppPats(lid){const l=_ppLessons.find(x=>x.id===lid);return l?ppParse(l.patterns).patterns:[];}
+// 출석한 토픽 + 수강 중인 온라인 강의의 열린 주차 토픽 (한번 열리면 계속 남음)
+async function ppLoadData(){
+  const[{data:lss,error},{data:schs},{data:at},{data:subs}]=await Promise.all([
+    sb.from('lessons').select('*').not('patterns','is',null).order('created_at',{ascending:false}),
+    sb.from('lesson_schedules').select('lesson_id,lesson_date'),
+    sb.from('attendance').select('lesson_date').eq('student_id',U.id).eq('status','present'),
+    sb.from('course_subscriptions').select('course_id,unlocked_months').eq('student_id',U.id).gte('expires_at',videoGraceCutoffStr())
+  ]);
+  if(error){_ppLessons=[];return;}
+  const dates=new Set((at||[]).map(a=>a.lesson_date)),last={};
+  (schs||[]).forEach(s=>{if(dates.has(s.lesson_date)&&(!last[s.lesson_id]||s.lesson_date>last[s.lesson_id]))last[s.lesson_id]=s.lesson_date;});
+  _ppLessons=(lss||[]).filter(l=>P?.role==='admin'||last[l.id]||(subs||[]).some(s=>s.course_id===l.online_course_id&&(!l.online_week||l.online_week<=(s.unlocked_months||1)*4)))
+    .sort((a,b)=>String(last[b.id]||'').localeCompare(String(last[a.id]||'')));
+  _ppDone=new Set();
+  try{(JSON.parse(localStorage.getItem('pp_done_'+U.id)||'[]')).forEach(k=>_ppDone.add(k));}catch(e){}
+  const{data:prog}=await sb.from('pattern_progress').select('lesson_id,item_key').eq('student_id',U.id);
+  (prog||[]).forEach(r=>_ppDone.add(r.lesson_id+'::'+r.item_key));
+}
+function ppMarkDone(lid,key){
+  const k=lid+'::'+key;if(_ppDone.has(k))return;
+  _ppDone.add(k);
+  try{localStorage.setItem('pp_done_'+U.id,JSON.stringify([..._ppDone].slice(-3000)));}catch(e){}
+  sb.from('pattern_progress').upsert({student_id:U.id,lesson_id:lid,item_key:key},{onConflict:'student_id,lesson_id,item_key'}).then(({error})=>{if(error)console.warn('패턴 진행 저장 실패',error);});
+}
+function ppCounts(lid,p){
+  const cards=p.cards.filter(c=>_ppDone.has(lid+'::'+ppKey(p.name,'card',c.en))).length;
+  const chains=p.chains.filter(ch=>ch.every((s,j)=>_ppDone.has(lid+'::'+ppKey(p.name,'chain',ch.slice(0,j+1).map(x=>x.en).join(' '))))).length;
+  return{cards,chains};
+}
+async function ppRenderList(box){
+  _ppBox=box;box.innerHTML='<div class="loading">로딩중...</div>';
+  await ppLoadData();ppDrawList();
+}
+function ppDrawList(){
+  const box=_ppBox;if(!box||!box.isConnected)return;
+  if(!_ppLessons.length){box.innerHTML='<div class="empty">아직 연습할 패턴이 없어요.<br>수업에 출석하면 여기에 쌓여요.</div>';return;}
+  if(_ppOpen===null)_ppOpen=_ppLessons[0].id;
+  box.innerHTML=_ppLessons.map(l=>{
+    const pats=ppParse(l.patterns).patterns,open=_ppOpen===l.id;
+    return`<div style="background:var(--card,#fff);border:1.5px solid ${open?'var(--g)':'var(--brd)'};border-radius:14px;padding:12px;margin-bottom:8px;">
+      <div onclick="ppToggle('${l.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;">
+        <div style="font-size:13px;font-weight:700;">${escMsg(l.title)}</div><div style="font-size:11px;color:var(--mu);white-space:nowrap;">패턴 ${pats.length}개 ${open?'⌃':'⌄'}</div>
+      </div>
+      ${open?pats.map((p,i)=>{const c=ppCounts(l.id,p),total=p.cards.length+p.chains.length,d=c.cards+c.chains;
+        return`<div onclick="ppOpen('${l.id}',${i})" style="display:flex;justify-content:space-between;align-items:center;background:var(--sf);border-radius:10px;padding:11px 12px;margin-top:8px;cursor:pointer;">
+          <div style="font-size:13px;font-weight:600;">${escMsg(p.name)}</div>
+          <div style="font-size:11px;font-weight:700;color:${d>=total?'var(--g)':'var(--mu)'};">${d>=total?'완료':`${d} / ${total}`}</div></div>`;}).join(''):''}
+    </div>`;
+  }).join('');
+}
+function ppToggle(lid){_ppOpen=_ppOpen===lid?'':lid;ppDrawList();}
+
+// 전체 화면 연습창
+function ppOpen(lid,i){
+  const p=ppPats(lid)[i];if(!p)return;
+  _pp={lid,i,p,view:'menu',idx:0,rev:false,flip:false,ci:0,si:0,res:null};
+  if(!document.getElementById('pp')){
+    const el=document.createElement('div');el.id='pp';
+    el.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:8500;overflow-y:auto;';
+    document.body.appendChild(el);
+    // 패턴 연습 시간도 공부 시간·학습일에 포함
+    sesTimeStop(true);ses={lid,round:null,startedAt:Date.now()};sesTimeStart('pattern');
+  }
+  ppRender();
+}
+function ppClose(){
+  const el=document.getElementById('pp');if(!el)return;
+  sesTimeStop(true);ses=null;el.remove();ppDrawList();
+}
+function ppBack(){if(_pp&&_pp.view!=='menu'){_pp.view='menu';ppRender();}else ppClose();}
+function ppGo(view){
+  const p=_pp.p;_pp.view=view;_pp.res=null;_pp.rev=false;
+  if(view==='cards'){const f=p.cards.findIndex(c=>!_ppDone.has(_pp.lid+'::'+ppKey(p.name,'card',c.en)));_pp.idx=f<0?0:f;}
+  if(view==='chain'){
+    let ci=0,si=0;
+    outer:for(let a=0;a<p.chains.length;a++)for(let b=0;b<p.chains[a].length;b++)
+      if(!_ppDone.has(_pp.lid+'::'+ppKey(p.name,'chain',p.chains[a].slice(0,b+1).map(x=>x.en).join(' ')))){ci=a;si=b;break outer;}
+    _pp.ci=ci;_pp.si=si;
+  }
+  ppRender();
+}
+function ppBtn(label,onclick,bg,color){return`<button onclick="${onclick}" style="width:100%;padding:13px;border-radius:11px;border:none;background:${bg||'var(--sf)'};color:${color||'var(--text)'};font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:8px;">${label}</button>`;}
+// 붙는 말들을 이어 문장으로 (so/which/but 앞에는 쉼표를 붙임, 여러 정답 중 첫 번째 사용)
+function ppSentence(chain,upto){
+  let s='';
+  for(let j=0;j<upto;j++){
+    const part=chain[j].en.split(' / ')[0].trim().replace(/[.]+$/,'');
+    if(!s){s=part;continue;}
+    s+=(part.startsWith(',')?'':(/^(so|which|but|only)\b/i.test(part)?', ':' '))+part;
+  }
+  return s?s+'.':'';
+}
+function ppRender(){
+  const el=document.getElementById('pp');if(!el||!_pp)return;
+  const{p,view,lid}=_pp,c=ppCounts(lid,p);
+  let body='';
+  if(view==='menu'){
+    body=(p.cards.length?ppBtn(`🃏 카드 뒤집기 <span style="font-weight:500;color:var(--mu);">${c.cards} / ${p.cards.length}</span>`,"ppGo('cards')"):'')
+      +(p.chains.length?ppBtn(`🧱 문장 늘리기 <span style="font-weight:500;color:var(--mu);">${c.chains} / ${p.chains.length}</span>`,"ppGo('chain')"):'')
+      +ppBtn('🎙️ AI랑 말하기',"ppGo('ai')");
+  }else if(view==='cards'){
+    const card=p.cards[_pp.idx],q=_pp.flip?card.en:card.ko,a=_pp.flip?card.ko:card.en;
+    body=`<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+        <span>${_pp.idx+1} / ${p.cards.length}</span><span onclick="ppFlip()" style="color:#185FA5;cursor:pointer;">${_pp.flip?'영 → 한':'한 → 영'} ⇄</span></div>
+      <div style="height:6px;border-radius:99px;background:var(--sf);margin-bottom:12px;"><div style="height:6px;border-radius:99px;background:var(--g);width:${(_pp.idx+1)/p.cards.length*100}%;"></div></div>
+      <div onclick="ppReveal()" style="background:var(--card,#fff);border:1.5px solid var(--brd);border-radius:16px;padding:30px 18px;margin-bottom:12px;cursor:pointer;min-height:170px;">
+        <div style="font-size:20px;font-weight:800;line-height:1.5;">${escMsg(q)}</div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--brd);font-size:18px;font-weight:700;line-height:1.5;color:${_pp.rev?'#185FA5':'var(--mu)'};">${_pp.rev?escMsg(a):'눌러서 정답 보기'}</div>
+      </div>
+      <div style="display:flex;gap:8px;">${ppBtn('이전','ppMove(-1)')}${ppBtn(_pp.idx===p.cards.length-1?'끝내기':'다음','ppMove(1)','var(--g)','#fff')}</div>`;
+  }else if(view==='chain'){
+    const chain=p.chains[_pp.ci],step=chain[_pp.si],soFar=ppSentence(chain,_pp.si);
+    body=`<div style="font-size:12px;font-weight:700;color:var(--mu);margin-bottom:8px;">문장 ${_pp.ci+1} / ${p.chains.length} · ${_pp.si+1} / ${chain.length}단계</div>
+      ${soFar?`<div style="background:var(--sf);border-radius:12px;padding:12px;margin-bottom:10px;"><div style="font-size:10px;color:var(--mu);font-weight:700;">지금까지 만든 문장</div><div style="font-size:15px;font-weight:600;line-height:1.5;">${escMsg(soFar)}</div></div>`:''}
+      <div style="background:var(--card,#fff);border:1.5px solid var(--brd);border-radius:14px;padding:14px;margin-bottom:10px;">
+        <div style="font-size:11px;color:var(--mu);">${_pp.si?'이 말을 뒤에 붙여보세요':'영어로 말해보고 입력하세요'}</div>
+        <div style="font-size:19px;font-weight:800;color:#185FA5;line-height:1.5;">${_pp.si?'+ ':''}${escMsg(step.ko)}</div></div>`;
+    if(!_pp.res){
+      body+=`<input class="inp" id="pp-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${_pp.si?'새로 붙는 부분만 입력':'영어 문장 입력'}" onkeydown="if(event.key==='Enter')ppCheck()">${ppBtn('확인','ppCheck()','var(--g)','#fff')}`;
+    }else if(_pp.res.ok){
+      body+=`<div style="background:var(--gl);border:1.5px solid var(--g);border-radius:12px;padding:12px;margin-bottom:10px;"><div style="font-weight:800;color:var(--gd);">✓ 정답!</div><div style="font-size:15px;font-weight:700;color:var(--gd);line-height:1.5;">${escMsg(ppSentence(chain,_pp.si+1))}</div></div>
+        ${ppBtn('다음','ppNext()','var(--g)','#fff')}`;
+    }else{
+      body+=`<div style="background:#FEE2E2;border-radius:12px;padding:12px;margin-bottom:8px;"><div style="font-size:11px;font-weight:700;color:#991B1B;">✕ 내 답</div><div style="font-size:13px;color:#991B1B;">${escMsg(_pp.res.answer)}</div></div>
+        <div style="background:var(--gl);border-radius:12px;padding:12px;margin-bottom:8px;"><div style="font-size:11px;font-weight:700;color:var(--gm);">정답</div><div style="font-size:15px;font-weight:700;color:var(--gd);line-height:1.5;">${escMsg(step.en)}</div><div style="font-size:12px;color:var(--gm);margin-top:4px;">${escMsg(ppSentence(chain,_pp.si+1))}</div></div>
+        ${step.tip?`<div style="background:#FEF3C7;border-radius:12px;padding:12px;margin-bottom:10px;"><div style="font-size:11px;font-weight:700;color:#92400E;">해설</div><div style="font-size:13px;color:#92400E;line-height:1.6;">${escMsg(step.tip)}</div></div>`:''}
+        ${ppBtn('다음','ppNext()','#1E2D45','#fff')}
+        ${_pp.res.reported?'<div style="font-size:12px;color:var(--mu);text-align:center;">원장님께 전달했어요</div>':ppBtn('내 답도 맞는 것 같아요','ppReport()')}`;
+    }
+  }else{
+    body=`<div style="font-size:12px;line-height:1.8;margin-bottom:8px;">1. 아래 요청문 복사<br>2. ChatGPT나 Claude에 붙여넣기<br>3. 음성 모드를 켜고 말하기<br><b>처음에 만든 대화방에 계속 붙여넣어야</b> 예전 패턴이 섞여 나와요.</div>
+      <div style="background:var(--sf);border-radius:12px;padding:12px;font-size:12px;line-height:1.7;white-space:pre-wrap;margin-bottom:10px;">${escMsg(ppPrompt())}</div>
+      ${ppBtn('요청문 복사하기','ppCopy()','#1E2D45','#fff')}`;
+  }
+  el.innerHTML=`<div style="max-width:480px;margin:0 auto;padding:0 14px 40px;">
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 0;">
+      <div onclick="ppBack()" style="width:32px;height:32px;border-radius:9px;background:var(--sf);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;">‹</div>
+      <div style="min-width:0;"><div style="font-size:16px;font-weight:800;">${escMsg(p.name)}</div><div style="font-size:11px;color:var(--mu);">${escMsg(p.mean)}</div></div>
+    </div>${body}</div>`;
+  const inp=document.getElementById('pp-input');if(inp)inp.focus();
+}
+function ppReveal(){_pp.rev=true;const card=_pp.p.cards[_pp.idx];ppMarkDone(_pp.lid,ppKey(_pp.p.name,'card',card.en));ppRender();}
+function ppFlip(){_pp.flip=!_pp.flip;_pp.rev=false;ppRender();}
+function ppMove(d){
+  const n=_pp.idx+d;
+  if(n>=_pp.p.cards.length){tst('카드를 다 봤어요! 👏');_pp.view='menu';}
+  else _pp.idx=Math.max(0,n);
+  _pp.rev=false;ppRender();
+}
+// 채점: 대소문자·문장부호·따옴표 모양(아이폰)·띄어쓰기·줄임말 차이는 무시
+function ppNorm(s){
+  return String(s||'').toLowerCase().replace(/[‘’ʼ′`´]/g,"'")
+    .replace(/\bcan't\b/g,'can not').replace(/\bcannot\b/g,'can not').replace(/\bwon't\b/g,'will not')
+    .replace(/n't\b/g,' not').replace(/'ve\b/g,' have').replace(/'m\b/g,' am').replace(/'re\b/g,' are').replace(/'ll\b/g,' will')
+    .replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
+}
+function ppCheck(){
+  const v=document.getElementById('pp-input')?.value?.trim();if(!v){tst('답을 입력해주세요');return;}
+  const chain=_pp.p.chains[_pp.ci],step=chain[_pp.si],mine=ppNorm(v);
+  const answers=step.en.split(' / ').map(ppNorm);
+  // 새 부분만 치는 게 원칙이지만 전체 문장을 친 것도 정답으로 인정
+  const ok=answers.includes(mine)||mine===ppNorm(ppSentence(chain,_pp.si+1));
+  _pp.res={ok,answer:v};
+  ppMarkDone(_pp.lid,ppKey(_pp.p.name,'chain',chain.slice(0,_pp.si+1).map(x=>x.en).join(' ')));
+  ppRender();
+}
+function ppNext(){
+  const p=_pp.p;_pp.res=null;
+  if(_pp.si+1<p.chains[_pp.ci].length)_pp.si++;
+  else if(_pp.ci+1<p.chains.length){_pp.ci++;_pp.si=0;tst('다음 문장!');}
+  else{tst('문장 늘리기 완료! 🎉');_pp.view='menu';}
+  ppRender();
+}
+async function ppReport(){
+  const chain=_pp.p.chains[_pp.ci],step=chain[_pp.si],res=_pp.res;
+  const{error}=await sb.from('pattern_reports').insert({student_id:U.id,lesson_id:_pp.lid,question:step.ko,expected:step.en,answer:res.answer});
+  if(error){tst('전달 실패: '+error.message);return;}
+  res.reported=true;ppRender();
+}
+function ppPrompt(){
+  const p=_pp.p;
+  return`너는 한국인 학습자를 위한 영어 말하기 코치야. 아래 규칙을 이 대화가 끝날 때까지 지켜.
+
+[오늘의 패턴]
+- ${p.name} : ${p.mean}
+
+[진행 순서]
+1. "문제 1/15" 처럼 번호를 붙이고 한국어 문장을 딱 하나만 말해. 그리고 멈추고 기다려.
+2. 내가 답하기 전에는 영어 정답, 힌트, 예시를 절대 말하지 마.
+3. 내가 영어로 답하면 판정해.
+   - 맞으면: "정답!" 이라고 하고, 더 자연스러운 표현이 있으면 한 문장만 알려줘.
+   - 틀리면: 무엇이 틀렸는지 한국어 두 문장 이내로 설명하고, 정답을 천천히 말해준 뒤 한 번 따라 말하게 해.
+4. 따라 말한 뒤에는 또 틀려도 짧게 짚어주고 다음 문제로 넘어가.
+5. 한 번에 한 문제만 내.
+
+[판정 기준]
+- 뜻과 문법이 맞고 목표 패턴을 썼으면 예시와 달라도 정답이야.
+- 뜻은 맞지만 목표 패턴을 안 썼으면, 맞다고 인정한 뒤 패턴을 써서 다시 말하게 해.
+- 음성 인식이라 대소문자와 문장부호는 무시해.
+- 내 말이 잘 안 들렸거나 이상하게 인식되면 틀렸다고 하지 말고 "다시 말해줄래요?" 라고 물어.
+
+[문제 만들기]
+- 일상에서 실제로 쓸 문장으로 만들고, 같은 문장은 반복하지 마.
+- 1~5번은 짧게, 6~10번은 이유나 시간을 붙여서, 11~15번은 두 문장을 이은 길이로 점점 어렵게 해.
+- 이 대화에서 예전에 연습한 패턴도 포함해서, 알아서 섞어서 내줘(3문제 중 1문제 정도). 이 대화에 없는 패턴은 지어내지 마. 없으면 오늘의 패턴만 내.
+- 어느 패턴을 쓰라는지는 미리 알려주지 마.
+
+[내가 쓸 수 있는 말]
+- "힌트": 첫 두 단어만 알려줘.
+- "다시": 한국어 문장을 다시 말해줘.
+- "패스": 정답과 설명을 알려주고 다음 문제로 가.
+- "그만": 바로 마무리해.
+
+[마무리]
+15번이 끝나거나 "그만"이라고 하면, 내가 자주 틀린 것 3가지를 예문과 함께 정리해줘.
+
+설명은 한국어로, 정답 문장은 영어로 해. 말은 짧게 해.
+지금 바로 문제 1번을 내.`;
+}
+async function ppCopy(){
+  const text=ppPrompt();
+  try{await navigator.clipboard.writeText(text);}
+  catch(e){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
+  tst('복사했어요! AI에 붙여넣으세요');
+}
+// 리뷰 화면의 "내용 리뷰 / 패턴 연습" 탭
+function ppTabsHtml(fn){
+  const b=(id,label,on)=>`<button id="${id}" onclick="${fn}('${id.endsWith('p')?'pattern':'content'}')" style="flex:1;padding:10px;border:none;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;background:${on?'var(--card,#fff)':'transparent'};color:${on?'var(--gd)':'var(--mu)'};">${label}</button>`;
+  return`<div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--sf);margin-bottom:12px;">${b(fn+'-c','내용 리뷰',true)}${b(fn+'-p','패턴 연습',false)}</div>`;
+}
+function ppSetTab(fn,tab,contentEl,patternEl){
+  [['-c','content'],['-p','pattern']].forEach(([s,t])=>{const b=document.getElementById(fn+s);if(b){b.style.background=t===tab?'var(--card,#fff)':'transparent';b.style.color=t===tab?'var(--gd)':'var(--mu)';}});
+  if(!contentEl||!patternEl)return;
+  contentEl.style.display=tab==='content'?'block':'none';
+  patternEl.style.display=tab==='pattern'?'block':'none';
+  if(tab==='pattern'){_ppOpen=null;ppRenderList(patternEl);}
+}
+function prTab(tab){ppSetTab('prTab',tab,document.getElementById('pr-content'),document.getElementById('pr-pattern'));}
+function ocTab(tab){ppSetTab('ocTab',tab,document.getElementById('oc-content'),document.getElementById('oc-pattern'));}
 
 // ── 레슨 수업 날짜 (복수) ──
 let lsDates=[];
@@ -7947,6 +8274,7 @@ async function openLsEdit(lid){
     document.getElementById('ls-vocab').value='';
     if(l.vocab){try{const words=JSON.parse(l.vocab);document.getElementById('ls-vocab').value=words.map(w=>w.english+(w.korean?','+w.korean:'')).join('\n');}catch{}}
   }
+  const ppEl=document.getElementById('ls-patterns');if(ppEl){ppEl.value=l.patterns||'';ppCheckInput();ppLoadReports(lid);}
   // 기존 수업 날짜 로드
   const{data:schs}=await sb.from('lesson_schedules').select('lesson_date').eq('lesson_id',lid);
   lsDates=[...new Set((schs||[]).map(s=>s.lesson_date))].sort();
@@ -7966,6 +8294,7 @@ async function openLsEdit(lid){
 }
 
 function cancelLsEdit(){
+  const ppEl=document.getElementById('ls-patterns');if(ppEl){ppEl.value='';ppCheckInput();ppLoadReports(null);}
   ['lt','lu','ls-expressions','ls-guide','ls-blanks-paste','ls-online-week'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   const ocSel=document.getElementById('ls-online-course');if(ocSel)ocSel.value='';
   lsToggleOnline(false);
