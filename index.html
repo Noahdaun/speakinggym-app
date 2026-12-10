@@ -387,9 +387,6 @@ function doUpdate(){
 
     <!-- REVIEW -->
     <div id="pr" class="pg">
-      <div id="pr-tabs"></div>
-      <div id="pr-pattern" style="display:none;"></div>
-      <div id="pr-content">
       <div style="background:var(--pul);border-radius:12px;padding:12px 14px;margin-bottom:12px;border:1.5px solid #BDB8EF;">
         <div style="font-size:12px;font-weight:700;color:var(--pud);margin-bottom:4px;">복습 스케줄이란?</div>
         <div style="font-size:11px;color:var(--pu);line-height:1.7;">수업 후 1·2·3·5번째 수업 때 복습하면 가장 잘 기억돼요. 선생님이 출석을 체크하면 자동으로 계산됩니다.</div>
@@ -399,7 +396,7 @@ function doUpdate(){
       <div class="dv"></div>
       <div class="sec">지난 리뷰 기록</div>
       <div id="rhs"><div class="loading">로딩중...</div></div>
-      </div>
+      <div onclick="openPatternArchive()" style="text-align:center;font-size:12px;font-weight:700;color:var(--gd);background:var(--gl);border-radius:11px;padding:12px;margin-top:12px;cursor:pointer;">🧩 지난 패턴 다시 연습하기</div>
     </div>
 
     <!-- QUIZ -->
@@ -816,8 +813,6 @@ function doUpdate(){
                 <th style="padding:6px 4px;width:58px;">끝</th>
                 <th style="padding:6px 4px;text-align:left;">영어</th>
                 <th style="padding:6px 4px;text-align:left;">한글</th>
-                <th style="padding:6px 4px;width:32px;">온라인</th>
-                <th style="padding:6px 4px;width:28px;"></th>
                 <th style="padding:6px 4px;width:36px;"></th>
               </tr>
             </thead>
@@ -831,6 +826,7 @@ function doUpdate(){
         </div>
         <div style="font-size:11px;color:var(--gm);margin-bottom:8px;"><span id="ls-sub-count">0</span>문장</div>
 
+        <div style="display:none;"><!-- 사용하지 않는 입력칸 (기존에 저장된 값 보존용) -->
         <button id="ls-auto-btn" onclick="lsAutoComplete()" style="width:100%;padding:12px;border-radius:10px;background:linear-gradient(135deg,#1D9E75,#159468);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:10px;">🪄 자동 완성 (한글번역·빈칸퀴즈·단어 추천)</button>
 
         <div style="font-size:11px;color:var(--mu);margin-bottom:4px;">또는 Claude에게 받은 빈칸퀴즈 JSON을 여기에 붙여넣기</div>
@@ -849,6 +845,7 @@ function doUpdate(){
         <!-- 응용 가이드 -->
         <div style="font-size:12px;font-weight:600;margin-bottom:4px;margin-top:8px;">✍️ 응용 가이드 <span style="font-size:11px;font-weight:400;color:var(--mu);">(선택)</span></div>
         <input class="inp" type="text" id="ls-guide" placeholder="예: light up 을 사용해서 나만의 문장을 말해보세요">
+        </div>
 
         <!-- 단어 일괄 추가 -->
         <div class="dv"></div>
@@ -1716,7 +1713,7 @@ function renderRT(items){
       const days=Math.round((today-new Date(it.date+'T00:00:00'))/86400000);
       dayLabel=days<=0?'오늘 배운 내용':`${days}일 전 수업 내용`;
     }
-    return`<div onclick="oSes('${it.lesson.id}','${it.lesson.title.replace(/'/g,"\\'")}','${it.lesson.url}',${it.round})" style="display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;border-radius:14px;background:${it.done?'#F9FAFB':'var(--card,#fff)'};border:1.5px solid ${it.done?'var(--brd)':color};cursor:pointer;">
+    return`<div onclick="openTopic('${it.lesson.id}',${it.round})" style="display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;border-radius:14px;background:${it.done?'#F9FAFB':'var(--card,#fff)'};border:1.5px solid ${it.done?'var(--brd)':color};cursor:pointer;">
       <div style="width:40px;height:40px;border-radius:99px;background:${bg};display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px;">${isFollow?'🎧':'📖'}</div>
       <div style="flex:1;min-width:0;">
         <div style="font-size:13px;font-weight:700;color:${it.done?'var(--mu)':'var(--text)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.lesson.title}</div>
@@ -2107,13 +2104,6 @@ async function openOnlineReview(lid,title,round){
   window._orSubs=subs;
   window._orLesson=l;
   document.getElementById('rs-content').innerHTML=`
-    <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
-      <button id="or-mode-all" onclick="orSetMode('all')" style="flex:1;min-width:74px;padding:11px 4px;border-radius:11px;border:none;font-size:13px;font-weight:700;letter-spacing:-.2px;cursor:pointer;font-family:inherit;">전체문장</button>
-      <button id="or-mode-sel" onclick="orSetMode('sel')" style="flex:1;min-width:74px;padding:11px 4px;border-radius:11px;border:1.5px solid var(--brd);font-size:13px;font-weight:700;letter-spacing:-.2px;cursor:pointer;font-family:inherit;">온라인수업용</button>
-      <button id="or-mode-pron" onclick="orSetMode('pron')" style="flex:1;min-width:74px;padding:11px 4px;border-radius:11px;border:1.5px solid var(--brd);font-size:13px;font-weight:700;letter-spacing:-.2px;cursor:pointer;font-family:inherit;">발음</button>
-      <button id="or-mode-output" onclick="orSetMode('output')" style="flex:1;min-width:74px;padding:11px 4px;border-radius:11px;border:1.5px solid var(--brd);font-size:13px;font-weight:700;letter-spacing:-.2px;cursor:pointer;font-family:inherit;">아웃풋</button>
-      <button id="or-mode-quiz" onclick="orSetMode('quiz')" style="flex:1;min-width:74px;padding:11px 4px;border-radius:11px;border:1.5px solid var(--brd);font-size:13px;font-weight:700;letter-spacing:-.2px;cursor:pointer;font-family:inherit;">퀴즈</button>
-    </div>
     <div id="or-body"></div>`;
   orSetMode('all');
   document.getElementById('rs').classList.add('on');
@@ -2467,8 +2457,6 @@ function lsRenderSubTable(){
       <td><input type="number" value="${s.end}" step="0.1" onchange="lsSubs[${i}].end=+this.value" style="width:56px;border:1px solid var(--brd);border-radius:4px;padding:3px 4px;font-size:11px;"></td>
       <td><input type="text" value="${(s.text||'').replace(/"/g,'&quot;')}" onchange="lsSubs[${i}].text=this.value" style="width:100%;border:1px solid var(--brd);border-radius:4px;padding:3px 6px;font-size:11px;"></td>
       <td><input type="text" value="${(s.kor||'').replace(/"/g,'&quot;')}" onchange="lsSubs[${i}].kor=this.value" style="width:100%;border:1px solid var(--brd);border-radius:4px;padding:3px 6px;font-size:11px;"></td>
-      <td style="text-align:center;"><input type="checkbox" ${s.sel?'checked':''} onchange="lsSubs[${i}].sel=this.checked;lsRenderSubTable();" title="온라인수업용 선택"></td>
-      <td style="text-align:center;"><button onclick="lsOpenLineEditor(${i})" style="background:${(s.sel||(lsBlanks[i]&&lsBlanks[i].length))?'var(--gl)':'var(--sf)'};color:${(s.sel||(lsBlanks[i]&&lsBlanks[i].length))?'var(--gd)':'var(--mu)'};border:none;border-radius:4px;padding:3px 6px;cursor:pointer;font-size:11px;" title="온라인용·발음·아웃풋·퀴즈 편집">🎯</button></td>
       <td><button onclick="lsSubs.splice(${i},1);lsRenderSubTable();" style="background:var(--rl);color:var(--rd);border:none;border-radius:4px;padding:3px 8px;cursor:pointer;font-size:10px;">삭제</button></td>
     </tr>`).join('');
   const cnt=document.getElementById('ls-sub-count');
@@ -6091,7 +6079,7 @@ function gp(n){
   const idx=navOrd.indexOf(n);
   const btns=document.querySelectorAll('.bni');if(idx>=0&&btns[idx])btns[idx].classList.add('on');
   if(n==='vocab'){if(!loaded.vocab){loaded.vocab=true;startVocab();}else{renderVHead();renderFC();}}
-  if(n==='review'){lRev();document.getElementById('pr-tabs').innerHTML=ppTabsHtml('prTab');prTab('content');}
+  if(n==='review'){lRev();}
   if(n==='home'){lRev().then(buildHomeTodo);loadMyNotices();loadMyStats();updatePushBanner();loadHomeMission();}
   if(n==='record'){if(!loaded.record){loaded.record=true;lRec();}lRank('rec-rank-my','rec-rank-list');}
   if(n==='rank'){setRankPeriod(curRankPeriod);}
@@ -6110,6 +6098,7 @@ function gp(n){
 // 홈 화면에서 뒤로가기를 누르면 그때만 실제로 앱이 꺼짐(정상 동작).
 function _closeTopOverlay(){
   if(document.getElementById('pp')){ppBack();return true;}
+  if(document.getElementById('pp-sheet')){ppSheetClose();return true;}
   const rs=document.getElementById('rs');
   if(rs&&rs.classList.contains('on')){cses();return true;}
   const sdp=document.getElementById('sdp');
@@ -7111,7 +7100,7 @@ async function openOnlineCourseReview(courseId,title,unlockedMonths){
         <div style="font-size:13px;font-weight:800;color:var(--text);margin-bottom:8px;">${w?`${w}주차`:'주차 미지정'}</div>
         ${ts.map(t=>{
           const done=doneSet.has(t.id);
-          return`<div onclick="oSes('${t.id}','${t.title.replace(/'/g,"\\'")}','${(t.url||'').replace(/'/g,"\\'")}',1)" style="display:flex;align-items:center;gap:10px;background:${done?'#F9FAFB':'var(--card,#fff)'};border:1.5px solid ${done?'var(--brd)':'#C0E8D8'};border-radius:14px;padding:12px;margin-bottom:8px;cursor:pointer;">
+          return`<div onclick="openTopic('${t.id}',1)" style="display:flex;align-items:center;gap:10px;background:${done?'#F9FAFB':'var(--card,#fff)'};border:1.5px solid ${done?'var(--brd)':'#C0E8D8'};border-radius:14px;padding:12px;margin-bottom:8px;cursor:pointer;">
             <div style="width:40px;height:40px;border-radius:99px;background:${done?'#EDEDEB':'var(--gl)'};display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px;">${done?'✅':'📖'}</div>
             <div style="flex:1;min-width:0;">
               <div style="font-size:13px;font-weight:700;color:${done?'var(--mu)':'var(--text)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.title}</div>
@@ -7123,8 +7112,8 @@ async function openOnlineCourseReview(courseId,title,unlockedMonths){
       </div>`;
     }).join('');
   }
-  // 온라인 수강생 리뷰 화면에도 "내용 리뷰 / 패턴 연습" 탭
-  el.innerHTML=ppTabsHtml('ocTab')+`<div id="oc-content">${el.innerHTML}</div><div id="oc-pattern" style="display:none;"></div>`;
+  // 온라인 수강생도 지난 패턴을 다시 연습할 수 있게
+  el.innerHTML+='<div onclick="openPatternArchive()" style="text-align:center;font-size:12px;font-weight:700;color:var(--gd);background:var(--gl);border-radius:11px;padding:12px;margin-top:4px;cursor:pointer;">🧩 지난 패턴 다시 연습하기</div>';
   document.getElementById('rs').classList.add('on');
 }
 
@@ -8022,7 +8011,7 @@ function ppDrawList(){
   const box=_ppBox;if(!box||!box.isConnected)return;
   if(!_ppLessons.length){box.innerHTML='<div class="empty">아직 연습할 패턴이 없어요.<br>수업에 출석하면 여기에 쌓여요.</div>';return;}
   if(_ppOpen===null)_ppOpen=_ppLessons[0].id;
-  box.innerHTML=_ppLessons.map(l=>{
+  box.innerHTML=_ppLessons.filter(l=>!_ppOnly||l.id===_ppOnly).map(l=>{
     const pats=ppParse(l.patterns).patterns,open=_ppOpen===l.id;
     return`<div style="background:var(--card,#fff);border:1.5px solid ${open?'var(--g)':'var(--brd)'};border-radius:14px;padding:12px;margin-bottom:8px;">
       <div onclick="ppToggle('${l.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;">
@@ -8211,20 +8200,41 @@ async function ppCopy(){
   catch(e){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
   tst('복사했어요! AI에 붙여넣으세요');
 }
-// 리뷰 화면의 "내용 리뷰 / 패턴 연습" 탭
-function ppTabsHtml(fn){
-  const b=(id,label,on)=>`<button id="${id}" onclick="${fn}('${id.endsWith('p')?'pattern':'content'}')" style="flex:1;padding:10px;border:none;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;background:${on?'var(--card,#fff)':'transparent'};color:${on?'var(--gd)':'var(--mu)'};">${label}</button>`;
-  return`<div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--sf);margin-bottom:12px;">${b(fn+'-c','내용 리뷰',true)}${b(fn+'-p','패턴 연습',false)}</div>`;
+
+// ── 토픽을 누르면 "내용 리뷰 / 패턴 연습" 중에서 고름 (패턴이 없는 토픽은 바로 내용 리뷰) ──
+let _ppOnly=null;
+function ppSheet(title,inner){
+  document.getElementById('pp-sheet')?.remove();
+  const pop=document.createElement('div');pop.id='pp-sheet';
+  pop.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:8400;display:flex;align-items:flex-end;justify-content:center;';
+  pop.innerHTML=`<div style="background:var(--bg);border-radius:20px 20px 0 0;width:100%;max-width:480px;max-height:82vh;overflow-y:auto;padding:16px 14px 26px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+      <div style="font-size:15px;font-weight:800;">${escMsg(title)}</div>
+      <div onclick="ppSheetClose()" style="width:28px;height:28px;border-radius:8px;background:var(--sf);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">✕</div>
+    </div><div id="pp-sheet-body">${inner}</div></div>`;
+  document.body.appendChild(pop);
 }
-function ppSetTab(fn,tab,contentEl,patternEl){
-  [['-c','content'],['-p','pattern']].forEach(([s,t])=>{const b=document.getElementById(fn+s);if(b){b.style.background=t===tab?'var(--card,#fff)':'transparent';b.style.color=t===tab?'var(--gd)':'var(--mu)';}});
-  if(!contentEl||!patternEl)return;
-  contentEl.style.display=tab==='content'?'block':'none';
-  patternEl.style.display=tab==='pattern'?'block':'none';
-  if(tab==='pattern'){_ppOpen=null;ppRenderList(patternEl);}
+function ppSheetClose(){document.getElementById('pp-sheet')?.remove();}
+function openTopic(lid,round){
+  const l=les.find(x=>x.id===lid);if(!l)return;
+  if(!ppParse(l.patterns).patterns.length){oSes(l.id,l.title,l.url,round);return;}
+  ppSheet(l.title,ppBtn('🎧 내용 리뷰',`topicReview('${lid}',${round})`,'var(--g)','#fff')+ppBtn('🧩 패턴 연습',`topicPatterns('${lid}')`));
 }
-function prTab(tab){ppSetTab('prTab',tab,document.getElementById('pr-content'),document.getElementById('pr-pattern'));}
-function ocTab(tab){ppSetTab('ocTab',tab,document.getElementById('oc-content'),document.getElementById('oc-pattern'));}
+function topicReview(lid,round){
+  const l=les.find(x=>x.id===lid);ppSheetClose();
+  if(l)oSes(l.id,l.title,l.url,round);
+}
+async function topicPatterns(lid){
+  const box=document.getElementById('pp-sheet-body');if(!box)return;
+  box.innerHTML='<div class="loading">로딩중...</div>';
+  await ppLoadData();
+  if(!_ppLessons.some(x=>x.id===lid)){const l=les.find(x=>x.id===lid);if(l)_ppLessons.push(l);}
+  _ppOnly=lid;_ppOpen=lid;_ppBox=box;ppDrawList();
+}
+function openPatternArchive(){
+  ppSheet('지난 패턴 연습','');
+  _ppOnly=null;_ppOpen=null;ppRenderList(document.getElementById('pp-sheet-body'));
+}
 
 // ── 레슨 수업 날짜 (복수) ──
 let lsDates=[];
@@ -8268,6 +8278,7 @@ async function openLsEdit(lid){
   lsBlanks={};
   if(l.blanks){try{lsBlanks=JSON.parse(l.blanks)||{};}catch{}}
   if(document.getElementById('ls-guide'))document.getElementById('ls-guide').value=l.guide||'';
+  const exEl=document.getElementById('ls-expressions');if(exEl)exEl.value='';
   if(document.getElementById('ls-expressions')&&l.key_expressions){
     try{const exps=JSON.parse(l.key_expressions);document.getElementById('ls-expressions').value=exps.map(e=>e.english+(e.korean?','+e.korean:'')).join('\n');}catch{}
   }
